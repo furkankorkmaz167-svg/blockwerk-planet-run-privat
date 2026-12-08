@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#14122b">
+<title>Privat</title>
+<style>
+html,body{margin:0;height:100%;background:#14122b;color:#fff;font-family:system-ui,sans-serif}
+#gate{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+form{width:100%;max-width:340px;text-align:center}
+h1{font-size:26px;margin:0 0 6px}p{margin:0 0 18px;color:#b9b5e0}
+input,button{width:100%;box-sizing:border-box;font-size:20px;padding:14px;border-radius:12px;border:0;margin-bottom:12px}
+input{background:#fff;color:#111;text-align:center}
+button{background:#ffb703;color:#222;font-weight:700}button:disabled{opacity:.6}
+#msg{min-height:24px;color:#ff8a8a;font-size:16px}
+#game{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#000}
+</style></head><body>
+<div id="gate"><form id="f" autocomplete="off">
+<h1>🔒 Privat</h1><p>Bitte Passwort eingeben</p>
+<input id="pw" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Passwort" autofocus>
+<button id="b" type="submit">Öffnen</button><div id="msg"></div></form></div>
+<iframe id="game" allow="fullscreen; autoplay; accelerometer; gyroscope"></iframe>
+<script>
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const msg=document.getElementById('msg'),btn=document.getElementById('b');
+document.getElementById('f').addEventListener('submit',async e=>{
+  e.preventDefault(); msg.textContent=''; btn.disabled=true; btn.textContent='Entschlüssele …';
+  try{
+    const pw=document.getElementById('pw').value;
+    if(!pw) throw new Error('empty');
+    const d=await (await fetch('data.json',{cache:'no-cache'})).json();
+    const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(d.salt),iterations:d.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
+    let plain;
+    try{ plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(d.iv)},key,b64(d.ct)); }
+    catch(_){ msg.textContent='Falsches Passwort. Bitte nochmal versuchen.'; return; }
+    const text=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    const fr=document.getElementById('game'); fr.srcdoc=text; fr.style.display='block';
+    document.getElementById('gate').style.display='none';
+  }catch(err){ msg.textContent='Das hat nicht geklappt. Bitte Passwort prüfen und Internet checken.'; }
+  finally{ btn.disabled=false; btn.textContent='Öffnen'; }
+});
+</script></body></html>

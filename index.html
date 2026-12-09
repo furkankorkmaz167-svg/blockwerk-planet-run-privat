@@ -22,21 +22,41 @@ button{background:#ffb703;color:#222;font-weight:700}button:disabled{opacity:.6}
 <script>
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const msg=document.getElementById('msg'),btn=document.getElementById('b');
-document.getElementById('f').addEventListener('submit',async e=>{
-  e.preventDefault(); msg.textContent=''; btn.disabled=true; btn.textContent='Entschlüssele …';
+const PW_KEY='blockwerk.planetrun.remember';
+function savedPw(){ try{ return localStorage.getItem(PW_KEY)||''; }catch(_){ return ''; } }
+function savePw(pw){ try{ localStorage.setItem(PW_KEY,pw); }catch(_){} }
+function clearPw(){ try{ localStorage.removeItem(PW_KEY); }catch(_){} }
+async function unlock(pw, fromSaved){
+  msg.textContent=''; btn.disabled=true; btn.textContent='Entschlüssele …';
   try{
-    const pw=document.getElementById('pw').value;
     if(!pw) throw new Error('empty');
     const d=await (await fetch('data.json',{cache:'no-cache'})).json();
     const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
     const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(d.salt),iterations:d.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
     let plain;
     try{ plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(d.iv)},key,b64(d.ct)); }
-    catch(_){ msg.textContent='Falsches Passwort. Bitte nochmal versuchen.'; return; }
+    catch(_){
+      if(fromSaved){ clearPw(); msg.textContent=''; }
+      else msg.textContent='Falsches Passwort. Bitte nochmal versuchen.';
+      return false;
+    }
     const text=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    savePw(pw);
     const fr=document.getElementById('game'); fr.srcdoc=text; fr.style.display='block';
     document.getElementById('gate').style.display='none';
-  }catch(err){ msg.textContent='Das hat nicht geklappt. Bitte Passwort prüfen und Internet checken.'; }
-  finally{ btn.disabled=false; btn.textContent='Öffnen'; }
+    return true;
+  }catch(err){
+    if(!fromSaved) msg.textContent='Das hat nicht geklappt. Bitte Passwort prüfen und Internet checken.';
+    return false;
+  }finally{ btn.disabled=false; btn.textContent='Öffnen'; }
+}
+document.getElementById('f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  await unlock(document.getElementById('pw').value, false);
 });
+const remembered=savedPw();
+if(remembered){
+  btn.textContent='Öffnen …';
+  unlock(remembered, true);
+}
 </script></body></html>
